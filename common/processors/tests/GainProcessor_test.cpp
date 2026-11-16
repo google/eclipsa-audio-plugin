@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include "../processor_base/ProcessorBase.h"
+#include "data_structures/src/ChannelGains.h"
 
 void ensureGainsStoredandUpdated() {
   MultiChannelRepository gainRepository = juce::ValueTree("multichannelGains");
@@ -131,6 +132,85 @@ void ensureMuteToggleisFunctional() {
       } else {
         ASSERT_EQ(testDataBuffer.getSample(i, j), 0.75f);  // 0.5*1.5 = 0.75
       }
+    }
+  }
+}
+
+namespace {
+juce::ValueTree makeChannelGainsTree(int totalChannels,
+                                     const juce::String& gainsText) {
+  juce::ValueTree tree(ChannelGains::kTreeType);
+  tree.setProperty(RepositoryItemBase::kId, juce::Uuid().toString(), nullptr);
+  tree.setProperty(ChannelGains::kTotalChannels, totalChannels, nullptr);
+  tree.setProperty(ChannelGains::kGains, gainsText, nullptr);
+  tree.setProperty(ChannelGains::kMutedChannels, "", nullptr);
+  tree.setProperty(ChannelGains::kPrevGain, "", nullptr);
+  return tree;
+}
+}  // namespace
+
+TEST(test_gain_processor, undersized_channel_gains_leaves_remaining_default) {
+  MultiChannelRepository gainRepository = juce::ValueTree("multichannelGains");
+  GainProcessor gainProcessor(&gainRepository);
+  const int kHostChannels = gainProcessor.numChannels;
+  ASSERT_GT(kHostChannels, 1);
+
+  gainRepository.setStateTree(makeChannelGainsTree(kHostChannels, "0.5"));
+  gainProcessor.reinitializeAfterStateRestore();
+
+  const auto kGains = gainProcessor.getGains();
+  ASSERT_EQ(static_cast<int>(kGains.size()), kHostChannels);
+  EXPECT_FLOAT_EQ(kGains[0]->get(), 0.5f);
+  for (int i = 1; i < kHostChannels; ++i) {
+    EXPECT_FLOAT_EQ(kGains[i]->get(), 1.0f) << "ch=" << i;
+  }
+
+  juce::AudioBuffer<float> testDataBuffer(kHostChannels, 24);
+  for (int i = 0; i < kHostChannels; ++i) {
+    for (int j = 0; j < 24; ++j) {
+      testDataBuffer.setSample(i, j, 1.0f);
+    }
+  }
+  juce::MidiBuffer midiBuffer;
+  gainProcessor.prepareToPlay(48000, 24);
+  gainProcessor.processBlock(testDataBuffer, midiBuffer);
+
+  for (int j = 0; j < 24; ++j) {
+    EXPECT_FLOAT_EQ(testDataBuffer.getSample(0, j), 0.5f);
+    for (int i = 1; i < kHostChannels; ++i) {
+      EXPECT_FLOAT_EQ(testDataBuffer.getSample(i, j), 1.0f) << "ch=" << i;
+    }
+  }
+}
+
+TEST(test_gain_processor, empty_channel_gains_preserves_default_gains) {
+  MultiChannelRepository gainRepository = juce::ValueTree("multichannelGains");
+  GainProcessor gainProcessor(&gainRepository);
+  const int kHostChannels = gainProcessor.numChannels;
+  ASSERT_GT(kHostChannels, 0);
+
+  gainRepository.setStateTree(makeChannelGainsTree(kHostChannels, ""));
+  gainProcessor.reinitializeAfterStateRestore();
+
+  const auto kGains = gainProcessor.getGains();
+  ASSERT_EQ(static_cast<int>(kGains.size()), kHostChannels);
+  for (int i = 0; i < kHostChannels; ++i) {
+    EXPECT_FLOAT_EQ(kGains[i]->get(), 1.0f) << "ch=" << i;
+  }
+
+  juce::AudioBuffer<float> testDataBuffer(kHostChannels, 24);
+  for (int i = 0; i < kHostChannels; ++i) {
+    for (int j = 0; j < 24; ++j) {
+      testDataBuffer.setSample(i, j, 1.0f);
+    }
+  }
+  juce::MidiBuffer midiBuffer;
+  gainProcessor.prepareToPlay(48000, 24);
+  gainProcessor.processBlock(testDataBuffer, midiBuffer);
+
+  for (int i = 0; i < kHostChannels; ++i) {
+    for (int j = 0; j < 24; ++j) {
+      EXPECT_FLOAT_EQ(testDataBuffer.getSample(i, j), 1.0f) << "ch=" << i;
     }
   }
 }
