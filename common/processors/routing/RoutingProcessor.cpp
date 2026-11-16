@@ -67,8 +67,10 @@ void RoutingProcessor::processBlock(juce::AudioBuffer<float>& buffer,
   // Copy data from the input channels to copy buffer, shifting the
   // audio forward by the first channel
   for (int channel = 0; channel < totalChannels_; ++channel) {
-    if (channel + firstChannel_ <= buffer.getNumChannels()) {
-      copyBuffer_.copyFrom(channel + firstChannel_, 0, buffer, channel, 0,
+    const int destCh = channel + firstChannel_;
+    if (destCh >= 0 && destCh < copyBuffer_.getNumChannels() &&
+        channel < buffer.getNumChannels()) {
+      copyBuffer_.copyFrom(destCh, 0, buffer, channel, 0,
                            buffer.getNumSamples());
     }
   }
