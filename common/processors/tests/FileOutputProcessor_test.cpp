@@ -15,6 +15,8 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <string>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -948,18 +950,53 @@ TEST_F(FileOutputTests, permission_denied_export_path) {
             ExportError::kPermissionDenied);
 }
 
-// An audio-element name containing a path separator makes its derived WAV
-// filename (`<export>_<name>.wav`) resolve into a non-existent subdirectory,
-// so only that per-element writer fails to open -- the IAMF file uses a
-// separate, short, valid path (unaffected by the element name) and opens
-// fine. Before this fix, that failure was silently dropped: the export
-// "succeeded" with a WAV stem missing. (An oversized name was tried first
-// instead of a path separator, but iamf-tools itself rejects overlong
-// annotation strings, which confounds the IAMF path too -- a path separator
-// only affects the filesystem side.)
+namespace {
+struct ScopedTempPath {
+  std::filesystem::path path;
+
+  ~ScopedTempPath() {
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+  }
+};
+
+std::filesystem::path makeUniqueTempRoot(const std::string& prefix) {
+#ifndef _WIN32
+  const unsigned long kPid = static_cast<unsigned long>(::getpid());
+#else
+  const unsigned long kPid =
+      static_cast<unsigned long>(::GetCurrentProcessId());
+#endif
+  return std::filesystem::temp_directory_path() /
+         (prefix + "_" + std::to_string(kPid));
+}
+
+int countWavFilesInDir(const std::filesystem::path& dir) {
+  int count = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.is_regular_file() && entry.path().extension() == ".wav") {
+      ++count;
+    }
+  }
+  return count;
+}
+}  // namespace
+
+// Pre-creating a non-empty directory at the derived per-element WAV path
+// prevents only that writer from opening (deleteFile() cannot remove a
+// non-empty directory), while the IAMF file uses a separate valid path and
+// opens normally. Only the per-element WAV open failure should cause the export
+// to record kFileWriteFailed.
 TEST_F(FileOutputTests, per_element_wav_open_failure_bad_name_classified) {
-  const juce::Uuid kAE =
-      addAudioElement(Speakers::kStereo, "nonexistent_subdir/element");
+  ScopedTempPath blockedDir{iamfOutPath.string() + "_element.wav"};
+  std::filesystem::remove_all(blockedDir.path);
+  std::filesystem::create_directories(blockedDir.path);
+  {
+    std::ofstream blocker(blockedDir.path / "keep.txt");
+    blocker << "hold";
+  }
+
+  const juce::Uuid kAE = addAudioElement(Speakers::kStereo, "element");
   const juce::Uuid kMP = addMixPresentation();
   addAudioElementsToMix(kMP, {kAE});
 
@@ -969,6 +1006,50 @@ TEST_F(FileOutputTests, per_element_wav_open_failure_bad_name_classified) {
   EXPECT_TRUE(std::filesystem::exists(iamfOutPath));
   EXPECT_EQ(fileExportRepository.get().getExportError(),
             ExportError::kFileWriteFailed);
+  std::filesystem::remove(iamfOutPath);
+}
+
+// Path separators in audio element names must be stripped so per-element WAV
+// files always stay inside the chosen export directory rather than resolving
+// into parent directories.
+TEST_F(FileOutputTests, per_element_wav_sanitizes_path_separators_in_name) {
+  ScopedTempPath tempRoot{makeUniqueTempRoot("eclipsa_stem_sanitize_test")};
+  std::filesystem::remove_all(tempRoot.path);
+  const std::filesystem::path kExportDir = tempRoot.path / "export";
+  std::filesystem::create_directories(kExportDir);
+
+  const std::filesystem::path kParentSentinel = tempRoot.path / "stem_test.wav";
+  {
+    std::ofstream sentinel(kParentSentinel);
+    sentinel << "unchanged";
+  }
+  const std::filesystem::path kParentAltPath = tempRoot.path / "alt_stem.wav";
+  const std::filesystem::path kOutIamfPath = kExportDir / "out.iamf";
+
+  const juce::Uuid kAE1 =
+      addAudioElement(Speakers::kStereo, "/../../stem_test");
+  const juce::Uuid kAE2 =
+      addAudioElement(Speakers::kStereo, "..\\..\\alt_stem", 2);
+  const juce::Uuid kMP = addMixPresentation();
+  addAudioElementsToMix(kMP, {kAE1, kAE2});
+
+  FileExport config = fileExportRepository.get();
+  config.setExportFolder(kExportDir.string());
+  config.setExportFile(kOutIamfPath.string());
+  config.setExportAudioElements(true);
+  fileExportRepository.update(config);
+
+  bounceAudio(fio_proc, audioElementRepository);
+
+  EXPECT_TRUE(std::filesystem::exists(kOutIamfPath));
+  EXPECT_EQ(fileExportRepository.get().getExportError(), ExportError::kNoError);
+  EXPECT_EQ(countWavFilesInDir(kExportDir), 2);
+  EXPECT_FALSE(std::filesystem::exists(kParentAltPath));
+
+  std::ifstream sentinelIn(kParentSentinel);
+  std::string sentinelContent;
+  std::getline(sentinelIn, sentinelContent);
+  EXPECT_EQ(sentinelContent, "unchanged");
 }
 
 // Happy-path regression guard: an export where every writer (IAMF and every
