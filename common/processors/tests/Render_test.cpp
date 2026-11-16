@@ -823,3 +823,65 @@ TEST_F(test_render_proc, binaural_renderers) {
     ASSERT_EQ(renderers[i]->kIsBinaural, mp2AE[i].isBinaural());
   }
 }
+
+TEST_F(test_render_proc, negative_first_channel_safely_skipped) {
+  room.setSpeakerLayout(RoomLayout(Speakers::kStereo,
+                                   Speakers::kStereo.toString().toStdString()));
+  roomSetupData.update(room);
+
+  AudioElement ae(juce::Uuid(), "Stereo AE", Speakers::kStereo, -1);
+  audioElementData.add(ae);
+
+  const juce::Uuid mpId;
+  MixPresentation mp(mpId, "Test", 1.f, LanguageData::MixLanguages::English,
+                     {});
+  mp.addAudioElement(ae.getId(), 1.f, ae.getName());
+  mixPresData.updateOrAdd(mp);
+
+  activeMix.updateActiveMixId(mpId);
+  activeMixPresData.update(activeMix);
+
+  proc.prepareToPlay(kSampleRate, kSamplesPerBlock);
+
+  juce::AudioBuffer<float> buffer = unityBuffer();
+  proc.processBlock(buffer, emptyMidi);
+
+  for (int j = 0; j < buffer.getNumSamples(); ++j) {
+    // Channel 0 maps to source -1 (skipped); channel 1 maps to source 0 (1.0f).
+    EXPECT_FLOAT_EQ(buffer.getSample(0, j), 0.f);
+    EXPECT_FLOAT_EQ(buffer.getSample(1, j), 1.f);
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch) {
+      EXPECT_FLOAT_EQ(buffer.getSample(ch, j), 0.f) << "ch=" << ch;
+    }
+  }
+}
+
+TEST_F(test_render_proc, out_of_range_first_channel_renders_silence) {
+  room.setSpeakerLayout(RoomLayout(Speakers::kStereo,
+                                   Speakers::kStereo.toString().toStdString()));
+  roomSetupData.update(room);
+
+  AudioElement ae(juce::Uuid(), "Stereo AE", Speakers::kStereo,
+                  kDefaultBusLayout);
+  audioElementData.add(ae);
+
+  const juce::Uuid mpId;
+  MixPresentation mp(mpId, "Test", 1.f, LanguageData::MixLanguages::English,
+                     {});
+  mp.addAudioElement(ae.getId(), 1.f, ae.getName());
+  mixPresData.updateOrAdd(mp);
+
+  activeMix.updateActiveMixId(mpId);
+  activeMixPresData.update(activeMix);
+
+  proc.prepareToPlay(kSampleRate, kSamplesPerBlock);
+
+  juce::AudioBuffer<float> buffer = unityBuffer();
+  proc.processBlock(buffer, emptyMidi);
+
+  for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
+    for (int j = 0; j < buffer.getNumSamples(); ++j) {
+      EXPECT_FLOAT_EQ(buffer.getSample(ch, j), 0.f) << "ch=" << ch;
+    }
+  }
+}

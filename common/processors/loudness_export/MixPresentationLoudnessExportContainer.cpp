@@ -130,7 +130,11 @@ void MixPresentationLoudnessExportContainer::renderAudioElement(
   // Copy Audio Element substream data from the process block buffer to the
   // AudioElementRenderer's input buffer.
   for (int ch = 0; ch < renderer.inputData.getNumChannels(); ++ch) {
-    renderer.inputData.copyFrom(ch, 0, buffer, renderer.firstChannel + ch, 0,
+    const int srcCh = renderer.firstChannel + ch;
+    if (srcCh < 0 || srcCh >= buffer.getNumChannels()) {
+      continue;
+    }
+    renderer.inputData.copyFrom(ch, 0, buffer, srcCh, 0,
                                 buffer.getNumSamples());
   }
 

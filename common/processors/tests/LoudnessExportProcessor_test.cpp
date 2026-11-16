@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <juce_video/juce_video.h>
 
+#include <cmath>
 #include <filesystem>
 #include <vector>
 
@@ -642,4 +643,62 @@ TEST(test_loudness_proc, verify_metadata) {
     EXPECT_NEAR(stats.loudnessDigitalPeak,
                 layoutLoudnessStats.loudnessDigitalPeak, 0.1f);
   }
+}
+
+TEST(test_loudness_proc, skips_out_of_range_audio_element_channels) {
+  juce::ValueTree testState("test_state");
+  FileExportRepository fileExportRepository(
+      testState.getOrCreateChildWithName("file", nullptr));
+  MixPresentationLoudnessRepository mixPresentationLoudnessRepository(
+      testState.getOrCreateChildWithName("mixLoudness", nullptr));
+  MixPresentationRepository mixPresentationRepository(
+      testState.getOrCreateChildWithName("mixPres", nullptr));
+  AudioElementRepository audioElementRepository(
+      testState.getOrCreateChildWithName("audioElement", nullptr));
+
+  const int kSampleRate = 48000;
+  const int kSamplesPerFrame = 128;
+
+  FileExport ex = fileExportRepository.get();
+  ex.setExportAudio(true);
+  ex.setAudioFileFormat(AudioFileFormat::IAMF);
+  ex.setSampleRate(kSampleRate);
+  fileExportRepository.update(ex);
+
+  const AudioElement aeNeg(juce::Uuid(), "AE Neg", Speakers::kStereo, -1);
+  const AudioElement aePastEnd(juce::Uuid(), "AE PastEnd", Speakers::kStereo,
+                               8);
+  audioElementRepository.updateOrAdd(aeNeg);
+  audioElementRepository.updateOrAdd(aePastEnd);
+
+  const juce::Uuid kMixId;
+  configureMixPresentations({kMixId}, {"Mix 1"}, {1.0f}, {{aeNeg, aePastEnd}},
+                            mixPresentationRepository);
+  MixPresentationLoudness mixLoudness(kMixId);
+  configureMixPresentationLoudness(mixLoudness, Speakers::kStereo);
+  mixPresentationLoudnessRepository.updateOrAdd(mixLoudness);
+
+  LoudnessExportProcessor loudnessProc(
+      fileExportRepository, mixPresentationRepository,
+      mixPresentationLoudnessRepository, audioElementRepository);
+  loudnessProc.prepareToPlay(kSampleRate, kSamplesPerFrame);
+  loudnessProc.setNonRealtime(true);
+
+  const juce::AudioBuffer<float> kSine =
+      createSinWaveAudio(kSamplesPerFrame, kSampleRate);
+  juce::AudioBuffer<float> buffer(4, kSamplesPerFrame);
+  buffer.clear();
+  buffer.copyFrom(0, 0, kSine, 0, 0, kSamplesPerFrame);
+  juce::MidiBuffer midi;
+  for (int block = 0; block < 10; ++block) {
+    loudnessProc.processBlock(buffer, midi);
+  }
+
+  loudnessProc.setNonRealtime(false);
+
+  const std::optional<MixPresentationLoudness> kResults =
+      mixPresentationLoudnessRepository.get(kMixId);
+  ASSERT_TRUE(kResults.has_value());
+  EXPECT_TRUE(
+      std::isfinite(kResults->getLayoutIntegratedLoudness(Speakers::kStereo)));
 }

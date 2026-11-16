@@ -218,7 +218,11 @@ void RenderProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // Copy Audio Element substream data from the process block buffer to the
     // AudioElementRenderer's input buffer.
     for (int ch = 0; ch < aeRdr->inputData.getNumChannels(); ++ch) {
-      aeRdr->inputData.copyFrom(ch, 0, buffer, aeRdr->firstChannel + ch, 0,
+      const int srcCh = aeRdr->firstChannel + ch;
+      if (srcCh < 0 || srcCh >= buffer.getNumChannels()) {
+        continue;
+      }
+      aeRdr->inputData.copyFrom(ch, 0, buffer, srcCh, 0,
                                 buffer.getNumSamples());
     }
 
