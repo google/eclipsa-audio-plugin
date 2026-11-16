@@ -235,18 +235,29 @@ void WavFileOutputProcessor::setNonRealtime(bool isNonRealtime) noexcept {
       // the file is opened, or sandboxed hosts such as Logic Pro deny it.
       securityScopedHandle_ =
           startFileAccess(configParams.getSecurityBookmark().toStdString());
-      fileWriter_ = createFileWriter(
-          configParams.getExportFile(), configParams.getSampleRate(),
-          exportChannelMap_.channelSet, 0, configParams.getBitDepth(),
-          configParams.getAudioCodec());
-      if (!fileWriter_->isOpen()) {
-        const std::string kFailedFilePath = fileWriter_->getFilePath();
-        LOG_ERROR(0,
-                  "WavFileOutputProcessor: Failed to open file for writing: " +
-                      kFailedFilePath);
-        deferRepositoryUpdate([kFailedFilePath](FileExport& config) {
-          config.recordExportErrorIfUnset(
-              classifyWriteFailure(juce::String(kFailedFilePath)));
+      const juce::String kWavPath =
+          FileExport::expandTildePath(configParams.getExportFile());
+      if (FileExport::validateFilePath(kWavPath.toStdString(), false)) {
+        fileWriter_ = createFileWriter(kWavPath, configParams.getSampleRate(),
+                                       exportChannelMap_.channelSet, 0,
+                                       configParams.getBitDepth(),
+                                       configParams.getAudioCodec());
+        if (!fileWriter_->isOpen()) {
+          const std::string kFailedFilePath = fileWriter_->getFilePath();
+          LOG_ERROR(
+              0, "WavFileOutputProcessor: Failed to open file for writing: " +
+                     kFailedFilePath);
+          deferRepositoryUpdate([kFailedFilePath](FileExport& config) {
+            config.recordExportErrorIfUnset(
+                classifyWriteFailure(juce::String(kFailedFilePath)));
+          });
+        }
+      } else {
+        LOG_WARNING(0,
+                    "WavFileOutputProcessor: Cannot write WAV data to an "
+                    "invalid path.");
+        deferRepositoryUpdate([](FileExport& config) {
+          config.recordExportErrorIfUnset(kInvalidExportPath);
         });
       }
       performingRender_ = true;

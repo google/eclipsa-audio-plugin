@@ -17,12 +17,15 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <string>
 
 #include "data_repository/implementation/AudioElementRepository.h"
 #include "data_repository/implementation/FileExportRepository.h"
 #include "data_repository/implementation/RoomSetupRepository.h"
 #include "data_structures/src/ActiveMixPresentation.h"
 #include "data_structures/src/AudioElement.h"
+#include "data_structures/src/FileExport.h"
 #include "data_structures/src/RoomSetup.h"
 #include "juce_core/system/juce_PlatformDefs.h"
 #include "substream_rdr/substream_rdr_utils/Speakers.h"
@@ -275,4 +278,58 @@ TEST(RendererProcessorExportProfile, state_round_trip_keeps_value) {
                                  static_cast<int>(state.getSize()));
     EXPECT_EQ(storedExportProfile(restored), profile);
   }
+}
+
+// Restoring serialized state with manualExport enabled must clear the flag on
+// non-Premiere hosts and leave any target export file untouched.
+TEST(test_renderer_processor, set_state_information_clears_manual_export) {
+  const std::filesystem::path kSentinelPath =
+      std::filesystem::current_path() / "renderer_restore_sentinel.wav";
+  struct ScopedSentinelCleanup {
+    std::filesystem::path path;
+    ~ScopedSentinelCleanup() {
+      std::error_code ec;
+      std::filesystem::remove(path, ec);
+    }
+  } cleanup{kSentinelPath};
+  std::filesystem::remove(kSentinelPath);
+  {
+    std::ofstream out(kSentinelPath);
+    out << "keep";
+  }
+
+  juce::MemoryBlock state;
+  {
+    RendererProcessor source;
+    FileExportRepository& exportRepo = source.getFileExportRepository();
+    FileExport config = exportRepo.get();
+    config.setExportFile(kSentinelPath.string());
+    config.setExportAudio(true);
+    config.setAudioFileFormat(AudioFileFormat::WAV);
+    config.setManualExport(false);
+    exportRepo.update(config);
+    source.getStateInformation(state);
+  }
+
+  std::unique_ptr<juce::XmlElement> xml =
+      juce::AudioProcessor::getXmlFromBinary(state.getData(),
+                                             static_cast<int>(state.getSize()));
+  ASSERT_NE(xml, nullptr);
+  juce::XmlElement* fileExportXml =
+      xml->getChildByName(FileExport::kTreeType.toString());
+  ASSERT_NE(fileExportXml, nullptr);
+  fileExportXml->setAttribute(FileExport::kManualExport.toString(), 1);
+  juce::MemoryBlock modifiedState;
+  juce::AudioProcessor::copyXmlToBinary(*xml, modifiedState);
+
+  RendererProcessor restored;
+  restored.setStateInformation(modifiedState.getData(),
+                               static_cast<int>(modifiedState.getSize()));
+
+  EXPECT_FALSE(restored.getFileExportRepository().get().getManualExport());
+  ASSERT_TRUE(std::filesystem::exists(kSentinelPath));
+  std::ifstream in(kSentinelPath);
+  std::string content;
+  std::getline(in, content);
+  EXPECT_EQ(content, "keep");
 }
