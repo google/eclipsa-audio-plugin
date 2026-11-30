@@ -39,6 +39,7 @@ END_JUCE_MODULE_DECLARATION
 #include "src/DialIndicator.h"
 #include "src/DisplayFittedEditorSize.h"
 #include "src/EclipsaColours.h"
+#include "src/EclipsaLookAndFeel.h"
 #include "src/ExportErrorBanner.h"
 #include "src/HeaderBar.h"
 #include "src/Icons.h"
