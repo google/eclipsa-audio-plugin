@@ -16,23 +16,18 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-// Serves the Audiowide typeface compiled into the plugin, so a juce::Font that
-// names it renders in Audiowide whether or not the font is installed; every
-// weight and style maps to the one bundled face. On macOS a font that names
-// Roboto gets the bundled Roboto the same way; elsewhere it renders in
-// robotoSubstituteName() at its own size and style.
+// Serves the Audiowide and Roboto typefaces compiled into the plugin, so a
+// juce::Font that names either renders in it whether or not the font is
+// installed. Audiowide maps every weight and style to its one bundled face;
+// Roboto maps bold to Roboto Bold and everything else to Roboto Regular.
 class EclipsaLookAndFeel final : public juce::LookAndFeel_V4 {
  public:
   static constexpr const char* kAudiowide = "Audiowide";
   static constexpr const char* kRoboto = "Roboto";
 
-  // The family Roboto text draws in when the bundled face is not served:
-  // Arial on Windows, the default sans-serif on Linux, Helvetica on macOS.
-  static juce::String robotoSubstituteName();
-
-  // Plain Roboto at a Figma point size; a juce::Font height also counts line
+  // Roboto at a Figma point size; a juce::Font height also counts line
   // spacing, so it reads smaller than the same number in Figma.
-  static juce::Font roboto(float points);
+  static juce::Font roboto(float points, int styleFlags = juce::Font::plain);
 
   EclipsaLookAndFeel();
 
@@ -41,6 +36,7 @@ class EclipsaLookAndFeel final : public juce::LookAndFeel_V4 {
  private:
   const juce::Typeface::Ptr audiowide_;
   const juce::Typeface::Ptr roboto_;
+  const juce::Typeface::Ptr robotoBold_;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EclipsaLookAndFeel)
 };

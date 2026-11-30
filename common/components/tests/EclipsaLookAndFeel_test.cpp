@@ -28,18 +28,25 @@ juce::Font plainFont(const char* family) {
   return juce::Font(family, 12.0f, juce::Font::plain);
 }
 
-// The bundled Roboto on macOS, Arial on Windows, the system sans-serif on
-// Linux.
-juce::String expectedRobotoFace() {
-#if JUCE_MAC
-  return "Roboto";
-#elif JUCE_WINDOWS
-  return "Arial";
+// JUCE names a font loaded from memory by its full name (TTF name ID 4) on
+// Windows and by its family name elsewhere.
+juce::String bundledFaceName(const char* family, const char* fullName) {
+#if JUCE_WINDOWS
+  juce::ignoreUnused(family);
+  return fullName;
 #else
-  return plainFont(juce::Font::getDefaultSansSerifFontName().toRawUTF8())
-      .getTypefacePtr()
-      ->getName();
+  juce::ignoreUnused(fullName);
+  return family;
 #endif
+}
+
+juce::String expectedAudiowideFace() {
+  return bundledFaceName("Audiowide", "Audiowide Regular");
+}
+
+juce::String expectedRobotoFace(const int style) {
+  return bundledFaceName("Roboto",
+                         style == juce::Font::bold ? "Roboto Bold" : "Roboto");
 }
 
 bool eclipsaIsDefault() {
@@ -57,22 +64,23 @@ TEST(EclipsaLookAndFeel, serves_bundled_audiowide) {
       lookAndFeel.getTypefaceForFont(plainFont(EclipsaLookAndFeel::kAudiowide));
 
   ASSERT_NE(face, nullptr);
-  EXPECT_EQ(face->getName(), "Audiowide");
+  EXPECT_EQ(face->getName(), expectedAudiowideFace());
 }
 
-// Verifies Roboto text draws in the platform's Roboto face, at plain and bold.
-TEST(EclipsaLookAndFeel, draws_roboto_in_the_platform_face) {
+TEST(EclipsaLookAndFeel, serves_bundled_roboto_regular_and_bold) {
   const juce::ScopedJuceInitialiser_GUI kJuce;
   EclipsaLookAndFeel lookAndFeel;
 
-  for (const int style : {juce::Font::plain, juce::Font::bold}) {
-    const juce::Font roboto(EclipsaLookAndFeel::kRoboto, 12.0f, style);
+  const juce::Typeface::Ptr regular = lookAndFeel.getTypefaceForFont(
+      juce::Font(EclipsaLookAndFeel::kRoboto, 12.0f, juce::Font::plain));
+  const juce::Typeface::Ptr bold = lookAndFeel.getTypefaceForFont(
+      juce::Font(EclipsaLookAndFeel::kRoboto, 12.0f, juce::Font::bold));
 
-    const juce::Typeface::Ptr face = lookAndFeel.getTypefaceForFont(roboto);
-
-    ASSERT_NE(face, nullptr);
-    EXPECT_EQ(face->getName(), expectedRobotoFace());
-  }
+  ASSERT_NE(regular, nullptr);
+  ASSERT_NE(bold, nullptr);
+  EXPECT_NE(regular, bold);
+  EXPECT_EQ(regular->getName(), expectedRobotoFace(juce::Font::plain));
+  EXPECT_EQ(bold->getName(), expectedRobotoFace(juce::Font::bold));
 }
 
 TEST(EclipsaLookAndFeel, leaves_other_families_to_the_system) {
@@ -94,9 +102,10 @@ TEST(ScopedEclipsaDefaultLookAndFeel, routes_plain_fonts) {
   const ScopedEclipsaDefaultLookAndFeel scope;
 
   EXPECT_TRUE(eclipsaIsDefault());
-  EXPECT_EQ(plainFont("Audiowide").getTypefacePtr()->getName(), "Audiowide");
+  EXPECT_EQ(plainFont("Audiowide").getTypefacePtr()->getName(),
+            expectedAudiowideFace());
   EXPECT_EQ(plainFont("Roboto").getTypefacePtr()->getName(),
-            expectedRobotoFace());
+            expectedRobotoFace(juce::Font::plain));
 }
 
 TEST(ScopedEclipsaDefaultLookAndFeel, stays_installed_until_last_holder_goes) {

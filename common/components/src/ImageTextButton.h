@@ -46,8 +46,16 @@ class ImageTextButtonLookAndFeel : public juce::LookAndFeel_V4 {
 
   void drawButtonText(juce::Graphics& g, juce::TextButton& button,
                       bool isMouseOverButton, bool isButtonDown) override {
-    const juce::Font font = getTextButtonFont(button, button.getHeight());
+    juce::Font font = getTextButtonFont(button, button.getHeight());
     g.setColour(button.findColour(juce::TextButton::textColourOnId));
+
+    // Text and icon shrink together to stay inside the rounded ends.
+    const float available = button.getWidth() - button.getHeight();
+    const float needed = font.getStringWidthFloat(button.getButtonText()) +
+                         (image_.isNull() ? 0.f : font.getHeight() * 1.5f);
+    if (needed > available && available > 0.f) {
+      font = font.withHeight(font.getHeight() * available / needed);
+    }
 
     // The icon and the text's capitals share the button's centre line.
     const float centreY = button.getHeight() / 2.f;

@@ -16,41 +16,20 @@
 
 #include "EclipsaFonts.h"
 
-namespace {
-
-// Only macOS draws Roboto text in the bundled face.
-juce::Typeface::Ptr bundledRoboto() {
-#if JUCE_MAC
-  return juce::Typeface::createSystemTypefaceFor(
-      EclipsaFonts::RobotoRegular_ttf, EclipsaFonts::RobotoRegular_ttfSize);
-#else
-  return nullptr;
-#endif
-}
-
-}  // namespace
-
-juce::String EclipsaLookAndFeel::robotoSubstituteName() {
-  // Windows ships no Helvetica, so it gets Arial, which shares Helvetica's
-  // widths and keeps layouts identical.
-#if JUCE_MAC
-  return "Helvetica";
-#elif JUCE_WINDOWS
-  return "Arial";
-#else
-  return juce::Font::getDefaultSansSerifFontName();
-#endif
-}
-
-juce::Font EclipsaLookAndFeel::roboto(const float points) {
-  return juce::Font(kRoboto, points, juce::Font::plain).withPointHeight(points);
+juce::Font EclipsaLookAndFeel::roboto(const float points,
+                                      const int styleFlags) {
+  return juce::Font(kRoboto, points, styleFlags).withPointHeight(points);
 }
 
 EclipsaLookAndFeel::EclipsaLookAndFeel()
     : audiowide_(juce::Typeface::createSystemTypefaceFor(
           EclipsaFonts::AudiowideRegular_ttf,
           EclipsaFonts::AudiowideRegular_ttfSize)),
-      roboto_(bundledRoboto()) {}
+      roboto_(juce::Typeface::createSystemTypefaceFor(
+          EclipsaFonts::RobotoRegular_ttf,
+          EclipsaFonts::RobotoRegular_ttfSize)),
+      robotoBold_(juce::Typeface::createSystemTypefaceFor(
+          EclipsaFonts::RobotoBold_ttf, EclipsaFonts::RobotoBold_ttfSize)) {}
 
 juce::Typeface::Ptr EclipsaLookAndFeel::getTypefaceForFont(
     const juce::Font& font) {
@@ -59,11 +38,14 @@ juce::Typeface::Ptr EclipsaLookAndFeel::getTypefaceForFont(
     return audiowide_;
   }
   if (family == kRoboto) {
-    if (roboto_ != nullptr) {
-      return roboto_;
+    const juce::Typeface::Ptr& face = font.isBold() ? robotoBold_ : roboto_;
+    if (face != nullptr) {
+      return face;
     }
+    // Asking the system for "Roboto" when it is not installed gets an
+    // arbitrary family on Windows, so fall back to the default sans-serif.
     juce::Font substitute(font);
-    substitute.setTypefaceName(robotoSubstituteName());
+    substitute.setTypefaceName(juce::Font::getDefaultSansSerifFontName());
     return juce::LookAndFeel_V4::getTypefaceForFont(substitute);
   }
   return juce::LookAndFeel_V4::getTypefaceForFont(font);

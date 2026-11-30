@@ -39,10 +39,14 @@ void expectRoboto14(juce::LookAndFeel& lookAndFeel) {
 
   EXPECT_EQ(font.getTypefaceName(), EclipsaLookAndFeel::kRoboto);
   EXPECT_NEAR(font.getHeightInPoints(), 14.0f, 0.01f);
-#if JUCE_MAC
-  // Roboto's line height is (1900 + 500) / 2048 of its point size.
-  EXPECT_NEAR(font.getHeight(), 14.0f * 2400.0f / 2048.0f, 0.01f);
+  // Roboto's line height in font units: Windows uses its usWinAscent and
+  // usWinDescent (1946 + 512), macOS its hhea ascent and descent (1900 + 500).
+#if JUCE_WINDOWS
+  constexpr float kRobotoLineUnits = 2458.0f;
+#else
+  constexpr float kRobotoLineUnits = 2400.0f;
 #endif
+  EXPECT_NEAR(font.getHeight(), 14.0f * kRobotoLineUnits / 2048.0f, 0.01f);
 }
 
 }  // namespace

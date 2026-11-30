@@ -18,4 +18,5 @@ juce_add_binary_data(font_data
     NAMESPACE EclipsaFonts
     SOURCES
         Audiowide-Regular.ttf
-        Roboto-Regular.ttf)
+        Roboto-Regular.ttf
+        Roboto-Bold.ttf)

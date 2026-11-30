@@ -89,6 +89,10 @@ void LoudnessStats::paint(juce::Graphics& g) {
   // Draw measurement labels.
   botBounds.translate(0, offsetY * 3);
   botBounds.removeFromTop(kLabelOffset_);
+  // The Loudness Standard box keeps its height, so in a short window the rows
+  // start below it rather than at their proportional position.
+  botBounds.setTop(
+      juce::jmax(botBounds.getY(), statsToDisp_.getBottom() + kLabelOffset_));
   auto botLeftBounds = botBounds.removeFromLeft(botBounds.getWidth() * 0.75f);
 
   auto botRightBounds = botBounds;

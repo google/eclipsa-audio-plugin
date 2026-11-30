@@ -19,6 +19,7 @@
 
 #include "../rendererplugin/src/RendererProcessor.h"
 #include "components/src/EclipsaColours.h"
+#include "components/src/EclipsaLookAndFeel.h"
 #include "components/src/ImageTextButton.h"
 #include "data_repository/implementation/MixPresentationRepository.h"
 #include "data_structures/src/MixPresentation.h"
@@ -76,7 +77,7 @@ MixPresentationTagScreen::MixPresentationTagScreen(
   tagValueBox_.setInputRestrictions(kMaxChars_, permittedChars);
   addAndMakeVisible(existingTagsLabel_);
   existingTagsLabel_.setText("Existing Tags", juce::dontSendNotification);
-  existingTagsLabel_.setFont(juce::Font(18.0f));
+  existingTagsLabel_.setFont(EclipsaLookAndFeel::roboto(18.f));
   existingTagsLabel_.setColour(juce::Label::textColourId,
                                EclipsaColours::headingGrey);
 }
