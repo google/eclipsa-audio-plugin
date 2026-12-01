@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <system_error>
 
 #include "iamf_tools_api_types.h"
 #include "logger/logger.h"
@@ -113,7 +114,8 @@ std::unique_ptr<IAMFFileReader> IAMFFileReader::createIamfReader(
 std::unique_ptr<IAMFFileReader> IAMFFileReader::createIamfReader(
     const std::filesystem::path& iamfFilePath, const Settings& settings,
     std::atomic_bool& abortConstruction) {
-  if (!std::filesystem::exists(iamfFilePath)) {
+  std::error_code ec;
+  if (!std::filesystem::exists(iamfFilePath, ec) || ec) {
     LOG_ERROR(0, "IAMFFileReader: IAMF file does not exist");
     return nullptr;
   }
