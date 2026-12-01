@@ -17,6 +17,8 @@
 #pragma once
 #include <components/components.h>
 
+#include <atomic>
+
 #include "components/src/CapCentredText.h"
 #include "components/src/EclipsaLookAndFeel.h"
 #include "components/src/ExportValidation.h"
@@ -30,6 +32,7 @@
 #include "data_repository/implementation/AudioElementRepository.h"
 #include "data_repository/implementation/FileExportRepository.h"
 #include "data_repository/implementation/MixPresentationRepository.h"
+#include "data_repository/repository_base/RepositoryListenerRelay.h"
 #include "data_structures/src/FileExport.h"
 
 // Time format options for export start/end times
@@ -74,7 +77,12 @@ class FileExportScreen : public juce::Component,
   static constexpr int kContentBottomPadding = 25;
   static constexpr int kMeasureHeight = 100000;
 
+  // Repository listeners can fire on processor threads, so they only flag
+  // what changed; the refresh and layout run here on the message thread.
   void handleAsyncUpdate() override;
+
+  // Flags the refresh a repository change needs and schedules it.
+  void scheduleRefresh(const juce::ValueTree& changedTree);
 
   // The header stays pinned; everything below it scrolls inside viewport_ so
   // no export control is clipped when the editor is smaller than the content.
@@ -111,6 +119,10 @@ class FileExportScreen : public juce::Component,
   AudioElementRepository* aeRepository_;
   MixPresentationRepository* mpRepository_;
   FilePlaybackRepository* filePlaybackRepository_;
+  RepositoryListenerRelay* listenerRelay_;
+  const juce::Identifier fileExportTreeType_;
+  std::atomic<bool> fileExportRefreshPending_{false};
+  std::atomic<bool> componentsRefreshPending_{false};
 
   /*
    * ==============================

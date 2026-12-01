@@ -18,6 +18,7 @@
 #include <data_repository/data_repository.h>
 
 #include "data_repository/implementation/MixPresentationLoudnessRepository.h"
+#include "data_repository/repository_base/RepositoryListenerRelay.h"
 #include "data_structures/src/MixPresentationSoloMute.h"
 
 // Collection of references to persistent plugin state data.
@@ -34,4 +35,7 @@ struct RepositoryCollection {
   AudioElementSubscriber& audioElementSubscriber_;
   ActiveMixRepository& activeMPRepo_;
   FilePlaybackRepository& playbackRepo_;
+  // Listens to the audio element, mix presentation and file export
+  // repositories for the file export screen.
+  RepositoryListenerRelay& fileExportScreenRelay_;
 };
