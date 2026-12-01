@@ -158,7 +158,7 @@ class FileExport final : public RepositoryItemBase {
   virtual juce::ValueTree toValueTree() const override;
 
   // Checks if the file's parent directory exists. Checks source file existence
-  // if indicated.
+  // if indicated. Returns false, without throwing, when the check itself fails.
   static bool validateFilePath(const std::filesystem::path& path,
                                const bool sourceFile);
 
