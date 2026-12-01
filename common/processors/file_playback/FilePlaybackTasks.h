@@ -15,6 +15,7 @@
 #pragma once
 
 #include <memory>
+#include <system_error>
 
 #include "IAMFBufferedReader.h"
 #include "data_structures/src/FilePlayback.h"
@@ -39,12 +40,14 @@ struct Result {
   IAMFFileReader::StreamData metadata;
 };
 
+// Non-throwing: an OS error such as ENAMETOOLONG reports the file as absent.
 static bool isIamfFile(const std::filesystem::path& file) {
-  if (file.empty() || file.extension() != ".iamf" ||
-      !std::filesystem::exists(file)) {
+  if (file.empty() || file.extension() != ".iamf") {
     return false;
   }
-  return true;
+  std::error_code ec;
+  const bool found = std::filesystem::exists(file, ec);
+  return found && !ec;
 }
 
 static Result loadTask(const std::filesystem::path file,

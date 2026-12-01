@@ -15,6 +15,7 @@
 #include "FileExport.h"
 
 #include <filesystem>
+#include <system_error>
 
 FileExport::FileExport()
     : RepositoryItemBase({}),
@@ -130,9 +131,10 @@ bool FileExport::validateFilePath(const std::filesystem::path& path,
   if (path.empty()) {
     return false;
   }
-  if (sourceFile) {
-    return std::filesystem::exists(path);
-  } else {
-    return std::filesystem::exists(path.parent_path());
-  }
+  // The error_code overload reports OS errors (ENAMETOOLONG, ELOOP, EACCES)
+  // instead of throwing; a path that cannot be checked is invalid.
+  std::error_code ec;
+  const bool kExists =
+      std::filesystem::exists(sourceFile ? path : path.parent_path(), ec);
+  return kExists && !ec;
 }

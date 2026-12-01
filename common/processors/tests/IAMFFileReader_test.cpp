@@ -396,3 +396,14 @@ TEST_F(IAMFFileReaderTest, abort_indexing) {
 
   ASSERT_EQ(kNumFrames, -1);
 }
+
+// A path component over the OS name limit returns no reader instead of
+// throwing filesystem_error.
+TEST(IAMFFileReaderPath, over_long_component_returns_null_not_thrown) {
+  const std::filesystem::path kLongPath =
+      std::filesystem::temp_directory_path() / std::string(300, 'a') / "x.iamf";
+
+  std::unique_ptr<IAMFFileReader> reader;
+  EXPECT_NO_THROW(reader = IAMFFileReader::createIamfReader(kLongPath));
+  EXPECT_EQ(reader, nullptr);
+}

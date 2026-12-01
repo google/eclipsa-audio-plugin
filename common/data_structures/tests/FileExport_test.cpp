@@ -17,6 +17,9 @@
 #include <gtest/gtest.h>
 #include <juce_data_structures/juce_data_structures.h>
 
+#include <filesystem>
+#include <string>
+
 TEST(test_file_export, default_state) {
   const FileExport fileExport;
 
@@ -92,4 +95,29 @@ TEST(FileExportFormat, extension_follows_format) {
   EXPECT_EQ(getAudioFileFormatExtension(AudioFileFormat::IAMF), ".iamf");
   EXPECT_EQ(getAudioFileFormatExtension(AudioFileFormat::BinauralWav), ".wav");
   EXPECT_EQ(getAudioFileFormatExtension(AudioFileFormat::WAV), ".wav");
+}
+
+// A save path validates when its parent directory exists and fails when not.
+TEST(FileExportValidatePath, save_path_checks_parent_directory) {
+  const std::filesystem::path kTmp = std::filesystem::temp_directory_path();
+
+  EXPECT_TRUE(FileExport::validateFilePath(kTmp / "out.iamf", false));
+  EXPECT_FALSE(FileExport::validateFilePath(
+      kTmp / "eclipsa_missing_dir_116" / "out.iamf", false));
+}
+
+// A path component over the OS name limit makes the existence check fail
+// with ENAMETOOLONG; both branches report it as invalid instead of throwing.
+TEST(FileExportValidatePath, over_long_component_is_invalid_not_thrown) {
+  const std::filesystem::path kLongDir =
+      std::filesystem::temp_directory_path() / std::string(300, 'a');
+
+  bool saveValid = true;
+  EXPECT_NO_THROW(
+      saveValid = FileExport::validateFilePath(kLongDir / "out.iamf", false));
+  EXPECT_FALSE(saveValid);
+
+  bool sourceValid = true;
+  EXPECT_NO_THROW(sourceValid = FileExport::validateFilePath(kLongDir, true));
+  EXPECT_FALSE(sourceValid);
 }

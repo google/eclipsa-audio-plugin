@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <filesystem>
+#include <string>
 
 #include "data_structures/src/FilePlayback.h"
 #include "processors/tests/FileOutputTestFixture.h"
@@ -657,4 +659,14 @@ TEST_F(FilePlaybackProcessorTest, seek_after_changing_layout) {
   EXPECT_EQ(procState, FilePlayback::ProcessorState::kPaused);
   fpbData.currFilePosition.read(currFilePos);
   EXPECT_NEAR(currFilePos, 0.1f, 0.01f);
+}
+
+// A playback file with a path component over the OS name limit is rejected
+// instead of throwing filesystem_error from the load task submission.
+TEST_F(FilePlaybackProcessorTest, over_long_path_is_rejected_not_thrown) {
+  const std::filesystem::path kLongPath =
+      std::filesystem::temp_directory_path() / std::string(300, 'a') / "x.iamf";
+
+  EXPECT_FALSE(PlaybackTasks::isIamfFile(kLongPath));
+  EXPECT_NO_THROW(setFile(juce::String(kLongPath.string())));
 }
