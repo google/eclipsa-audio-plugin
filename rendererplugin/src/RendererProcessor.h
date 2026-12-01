@@ -99,7 +99,8 @@ class RendererProcessor final : public ProcessorBase,
             msPlaybackRepository_,
             audioElementSubscriber_,
             activeMixPresentationRepository_,
-            filePlaybackRepository_};
+            filePlaybackRepository_,
+            fileExportScreenRelay_};
   }
 
   RoomSetupRepository& getRoomSetupRepository() { return roomSetupRepository_; }
@@ -181,6 +182,10 @@ class RendererProcessor final : public ProcessorBase,
 
   FilePlaybackRepository filePlaybackRepository_;
   inline static const juce::Identifier kFilePlaybackKey{"file_playback"};
+
+  // Outlives the editor so the file export screen can stop listening without
+  // racing a callback already running on a processor thread.
+  RepositoryListenerRelay fileExportScreenRelay_;
 
   SpeakerMonitorData monitorData_;
 

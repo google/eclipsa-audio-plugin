@@ -108,12 +108,19 @@ RendererProcessor::RendererProcessor()
   // Set up listening for the switch to manual offline mode
   fileExportRepository_.registerListener(this);
   roomSetupRepository_.registerListener(this);
+
+  audioElementRepository_.registerListener(&fileExportScreenRelay_);
+  mixPresentationRepository_.registerListener(&fileExportScreenRelay_);
+  fileExportRepository_.registerListener(&fileExportScreenRelay_);
 }
 
 RendererProcessor::~RendererProcessor() {
   audioProcessors_.clear();
   fileExportRepository_.deregisterListener(this);
   roomSetupRepository_.deregisterListener(this);
+  audioElementRepository_.deregisterListener(&fileExportScreenRelay_);
+  mixPresentationRepository_.deregisterListener(&fileExportScreenRelay_);
+  fileExportRepository_.deregisterListener(&fileExportScreenRelay_);
 }
 
 bool RendererProcessor::isBusesLayoutSupported(

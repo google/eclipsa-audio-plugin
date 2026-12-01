@@ -35,6 +35,8 @@ class TitledLabel : public juce::Component {
 
   void setText(juce::String text) { disabledTextBox_.setText(text); }
 
+  juce::String getText() { return disabledTextBox_.getText(); }
+
   void paint(juce::Graphics& g) override {
     auto bounds = getLocalBounds();
 

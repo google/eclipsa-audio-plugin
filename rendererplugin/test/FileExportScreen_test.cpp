@@ -16,11 +16,34 @@
 
 #include <gtest/gtest.h>
 
+#include <thread>
+
 #include "../src/RendererProcessor.h"
 #include "components/src/EclipsaColours.h"
 #include "components/src/EclipsaLookAndFeel.h"
 
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+namespace juce::detail {
+// Defined in juce_events for Windows and Linux; JUCE declares it the same way
+// where it pumps the queue itself.
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}  // namespace juce::detail
+#endif
+
 namespace {
+
+// Delivers the messages posted to this thread's queue. The test binary has
+// no running message loop and no runDispatchLoopUntil.
+void runMessageQueue() {
+#if JUCE_MAC
+  CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, false);
+#else
+  while (juce::detail::dispatchNextMessageOnSystemQueue(true)) {
+  }
+#endif
+}
 
 class StubEditor : public MainEditor {
  public:
@@ -144,6 +167,20 @@ void selectFormat(FileExportScreen& screen, const juce::String& label) {
     }
   }
   FAIL() << "no format option " << label;
+}
+
+TitledLabel* findSampleRate(FileExportScreen& screen) {
+  return dynamic_cast<TitledLabel*>(findContentChild(screen, "SampleRate"));
+}
+
+// Updates the file export repository on another thread, as a processor does.
+void setSampleRateOffMessageThread(FileExportRepository& repo, int sampleRate) {
+  std::thread processorThread([&repo, sampleRate] {
+    FileExport config = repo.get();
+    config.setSampleRate(sampleRate);
+    repo.update(config);
+  });
+  processorThread.join();
 }
 
 }  // namespace
@@ -322,4 +359,27 @@ TEST(FileExportScreen, error_messages_are_12_point_roboto) {
     ++errorLabels;
   }
   EXPECT_EQ(errorLabels, 7);
+}
+
+// A repository change on a processor thread leaves the screen's Components
+// alone until the message thread delivers the refresh.
+TEST(FileExportScreen,
+     off_thread_repository_change_refreshes_on_message_thread) {
+  const juce::ScopedJuceInitialiser_GUI kJuce;
+  RendererProcessor processor;
+  StubEditor editor(processor);
+  FileExportScreen screen(editor, processor.getRepositories(),
+                          processor.getFilePlaybackProcessorData());
+  screen.setBounds(screenBoundsForEditor(1600, 752, 0));
+
+  TitledLabel* sampleRate = findSampleRate(screen);
+  ASSERT_NE(sampleRate, nullptr);
+  const juce::String kInitialText = sampleRate->getText();
+  ASSERT_NE(kInitialText, "96000 Hz");
+
+  setSampleRateOffMessageThread(processor.getFileExportRepository(), 96000);
+  EXPECT_EQ(sampleRate->getText(), kInitialText);
+
+  runMessageQueue();
+  EXPECT_EQ(sampleRate->getText(), "96000 Hz");
 }
