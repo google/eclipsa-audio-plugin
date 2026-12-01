@@ -14,6 +14,8 @@
 
 #include "AmbisonicsVisualizerSet.h"
 
+#include "components/src/EclipsaLookAndFeel.h"
+
 AmbisonicsVisualizerSet::AmbisonicsVisualizerSet(
     AudioElementPluginSyncClient* syncClient,
     AudioElementPluginRepositoryCollection audioElementPluginRepo,
@@ -25,7 +27,7 @@ AmbisonicsVisualizerSet::AmbisonicsVisualizerSet(
       ambisonicsData_(audioElementPluginRepo.ambisonicsData_),
       pbLayout_(pbLayout) {
   ambisonicsLabel_.setText("Position", juce::dontSendNotification);
-  ambisonicsLabel_.setFont(juce::Font(18.0f));
+  ambisonicsLabel_.setFont(EclipsaLookAndFeel::roboto(18.f));
   ambisonicsLabel_.setColour(juce::Label::textColourId,
                              EclipsaColours::headingGrey);
   ambisonicsLabel_.setColour(juce::Label::backgroundColourId,

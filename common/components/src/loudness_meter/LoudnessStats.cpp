@@ -14,6 +14,8 @@
 
 #include "LoudnessStats.h"
 
+#include "components/src/EclipsaLookAndFeel.h"
+
 LoudnessStats::LoudnessStats(SpeakerMonitorData& data)
     : statsToDisp_("Loudness Standard"), rtData_(data) {
   statsToDisp_.setText("ITU-R BS.1770-4");
@@ -51,6 +53,8 @@ LoudnessStats::LoudnessStats(SpeakerMonitorData& data)
 
 void LoudnessStats::configureLabels(LabelWithVal& label) {
   juce::BorderSize<int> border(1, 0, 1, 0);
+  label.first.setFont(EclipsaLookAndFeel::roboto(14.f));
+  label.second.setFont(EclipsaLookAndFeel::roboto(14.f));
   label.first.setBorderSize(border);
   label.second.setBorderSize(border);
   label.first.setMinimumHorizontalScale(0.1f);
@@ -85,6 +89,10 @@ void LoudnessStats::paint(juce::Graphics& g) {
   // Draw measurement labels.
   botBounds.translate(0, offsetY * 3);
   botBounds.removeFromTop(kLabelOffset_);
+  // The Loudness Standard box keeps its height, so in a short window the rows
+  // start below it rather than at their proportional position.
+  botBounds.setTop(
+      juce::jmax(botBounds.getY(), statsToDisp_.getBottom() + kLabelOffset_));
   auto botLeftBounds = botBounds.removeFromLeft(botBounds.getWidth() * 0.75f);
 
   auto botRightBounds = botBounds;

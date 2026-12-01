@@ -20,6 +20,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include "EclipsaColours.h"
+#include "EclipsaLookAndFeel.h"
 #include "components/icons/svg/SvgIconComponent.h"
 #include "components/icons/svg/SvgIconLookup.h"
 
@@ -28,6 +29,7 @@ class MixAEContainer : public juce::Component, public juce::Timer {
   static constexpr int kCollapsedHeight = 36;
   static constexpr int kExpandedHeight = 220;
   static constexpr int kBinauralLockedExpandedHeight = 120;
+  static constexpr int kExpandedBottomPadding = 12;
 
   MixAEContainer(const juce::String& title, const juce::String& desc)
       : name_(title),
@@ -43,7 +45,7 @@ class MixAEContainer : public juce::Component, public juce::Timer {
     descLabel_.setText(desc_, juce::dontSendNotification);
     descLabel_.setColour(juce::Label::textColourId,
                          EclipsaColours::tabTextGrey);
-    descLabel_.setFont(juce::Font(12.0f));
+    descLabel_.setFont(EclipsaLookAndFeel::roboto(12.f));
     descLabel_.setJustificationType(juce::Justification::topLeft);
     addAndMakeVisible(descLabel_);
 
@@ -71,7 +73,7 @@ class MixAEContainer : public juce::Component, public juce::Timer {
         juce::dontSendNotification);
     sectionSubtitleLabel_.setColour(juce::Label::textColourId,
                                     EclipsaColours::tabTextGrey);
-    sectionSubtitleLabel_.setFont(juce::Font(13.0f));
+    sectionSubtitleLabel_.setFont(EclipsaLookAndFeel::roboto(13.f));
     sectionSubtitleLabel_.setJustificationType(
         juce::Justification::centredLeft);
     addChildComponent(sectionSubtitleLabel_);
@@ -177,6 +179,12 @@ class MixAEContainer : public juce::Component, public juce::Timer {
     headphonesIcon_.setBounds(headerBounds.removeFromRight(20));
 
     if (!isExpanded_) return;
+
+    // A width change can change how many lines the descriptions need.
+    if (!isTimerRunning() &&
+        std::abs(animatedHeight_ - (float)expandedHeight()) >= 0.5f) {
+      startTimerHz(360);
+    }
 
     // Expanded panel
     auto panelBounds = bounds;
@@ -317,7 +325,7 @@ class MixAEContainer : public juce::Component, public juce::Timer {
 
       const float textX = cx + circleSize + 10.0f;
       g.setColour(EclipsaColours::headingGrey.withAlpha(alpha));
-      g.setFont(juce::Font(15.0f, juce::Font::bold));
+      g.setFont(EclipsaLookAndFeel::roboto(15.f, juce::Font::bold));
       g.drawText(button.getButtonText(),
                  juce::Rectangle<float>(textX, 0.0f, button.getWidth() - textX,
                                         static_cast<float>(button.getHeight())),
@@ -328,7 +336,9 @@ class MixAEContainer : public juce::Component, public juce::Timer {
   class MultilineText : public juce::Component {
    public:
     MultilineText(const juce::String& text, float fontSize, juce::Colour colour)
-        : text_(text), font_(fontSize), colour_(colour) {}
+        : text_(text),
+          font_(EclipsaLookAndFeel::roboto(fontSize)),
+          colour_(colour) {}
 
     int getPreferredHeight(int width) const {
       if (width <= 0) return 0;
@@ -362,7 +372,7 @@ class MixAEContainer : public juce::Component, public juce::Timer {
                           juce::dontSendNotification);
       titleLabel_.setColour(juce::Label::textColourId,
                             EclipsaColours::headingGrey);
-      titleLabel_.setFont(juce::Font(16.0f, juce::Font::bold));
+      titleLabel_.setFont(EclipsaLookAndFeel::roboto(16.f, juce::Font::bold));
       addAndMakeVisible(icon_);
       addAndMakeVisible(titleLabel_);
       addAndMakeVisible(helpIcon_);
@@ -418,9 +428,27 @@ class MixAEContainer : public juce::Component, public juce::Timer {
     startTimerHz(360);
   }
 
+  // The descriptions wrap onto more lines as the panel narrows, so the
+  // expanded height grows to fit them. Matches the layout in resized().
+  int expandedHeight() const {
+    const int w = getWidth() - 24;
+    if (isBinauralLocked_) {
+      return juce::jmax(kBinauralLockedExpandedHeight,
+                        kCollapsedHeight + 12 + 26 +
+                            binauralLockedMessage_.getPreferredHeight(w) +
+                            kExpandedBottomPadding);
+    }
+    const int descWidth = w - 32;
+    return juce::jmax(kExpandedHeight,
+                      kCollapsedHeight + 12 + 26 + (22 - 5 + 10) + 26 +
+                          binauralDesc_.getPreferredHeight(descWidth) + 10 +
+                          26 +
+                          standardStereoDesc_.getPreferredHeight(descWidth) +
+                          kExpandedBottomPadding);
+  }
+
   void timerCallback() override {
-    const int expandedTarget =
-        isBinauralLocked_ ? kBinauralLockedExpandedHeight : kExpandedHeight;
+    const int expandedTarget = expandedHeight();
     const float target =
         isExpanded_ ? (float)expandedTarget : (float)kCollapsedHeight;
     animatedHeight_ += (target - animatedHeight_) * 0.25f;

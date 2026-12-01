@@ -16,6 +16,7 @@
 
 #include <memory>
 
+#include "components/src/EclipsaLookAndFeel.h"
 #include "components/src/Icons.h"
 #include "data_structures/src/AudioElementParameterTree.h"
 #include "data_structures/src/ParameterMetaData.h"
@@ -53,7 +54,7 @@ PositionSelectionScreen::PositionSelectionScreen(
   positionLabel_.setColour(juce::Label::textColourId,
                            EclipsaColours::headingGrey);
   positionLabel_.setJustificationType(juce::Justification::centredLeft);
-  positionLabel_.setFont(juce::Font(18.0f));
+  positionLabel_.setFont(EclipsaLookAndFeel::roboto(18.f));
 
   addAndMakeVisible(positionLabel_);
 
