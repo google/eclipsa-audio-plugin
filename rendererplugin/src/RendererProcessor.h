@@ -69,14 +69,8 @@ class RendererProcessor final : public ProcessorBase,
 
   //==============================================================================
   void checkManualOfflineStartStop();
-  void valueTreeRedirected(juce::ValueTree& treeWhichHasBeenChanged) override;
   void valueTreePropertyChanged(juce::ValueTree& treeWhosePropertyHasChanged,
                                 const juce::Identifier& property) override;
-  void valueTreeChildAdded(juce::ValueTree& parentTree,
-                           juce::ValueTree& childWhichHasBeenAdded) override;
-  void valueTreeChildRemoved(juce::ValueTree& parentTree,
-                             juce::ValueTree& childWhichHasBeenRemoved,
-                             int indexFromWhichChildWasRemoved) override;
 
   //==============================================================================
   void getStateInformation(juce::MemoryBlock& destData) override;

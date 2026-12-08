@@ -18,6 +18,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -1191,4 +1192,71 @@ TEST_F(WavFileOutputTests, destructor_closes_binaural_wav) {
   EXPECT_EQ(reader->lengthInSamples, kDestroyBlocks * kDestroyBlockSize);
   reader.reset();
   std::filesystem::remove(kOutPath);
+}
+
+// Loading a FileExport ValueTree via setStateTree with manualExport enabled
+// must not trigger a WAV export or overwrite an existing target file.
+TEST_F(WavFileOutputTests,
+       state_tree_load_with_manual_export_does_not_overwrite_existing_file) {
+  const std::filesystem::path kOutPath =
+      std::filesystem::current_path() / "wav_state_load_guard.wav";
+  std::filesystem::remove(kOutPath);
+  {
+    std::ofstream out(kOutPath);
+    out << "keep";
+  }
+
+  FileExport loaded = fileExportRepository.get();
+  loaded.setAudioFileFormat(AudioFileFormat::WAV);
+  loaded.setExportAudio(true);
+  loaded.setSampleRate(48000);
+  loaded.setBitDepth(16);
+  loaded.setAudioCodec(AudioCodec::LPCM);
+  loaded.setExportFile(kOutPath.string());
+  loaded.setManualExport(true);
+
+  fileExportRepository.setStateTree(loaded.toValueTree());
+  processor.runPendingTasks();
+
+  EXPECT_EQ(processor.writersCreated, 0);
+  std::ifstream in(kOutPath);
+  std::string content;
+  std::getline(in, content);
+  EXPECT_EQ(content, "keep");
+
+  std::filesystem::remove(kOutPath);
+}
+
+// Starting a bounce with an invalid export path must record
+// kInvalidExportPath without creating a writer, and stopping must release
+// the acquired folder access handle.
+TEST_F(WavFileOutputTests,
+       set_non_realtime_invalid_path_records_error_and_releases_access) {
+  FileExport config = fileExportRepository.get();
+  config.setAudioFileFormat(AudioFileFormat::WAV);
+  config.setExportAudio(true);
+  config.setSampleRate(48000);
+  config.setBitDepth(16);
+  config.setAudioCodec(AudioCodec::LPCM);
+  config.setExportFile("/invalid_path/out.wav");
+  config.setSecurityBookmark("export-folder-bookmark");
+  config.setManualExport(false);
+  fileExportRepository.update(config);
+  processor.accessStarts = 0;
+  processor.accessStops = 0;
+
+  processor.setNonRealtime(true);
+  processor.runPendingTasks();
+
+  EXPECT_EQ(processor.writersCreated, 0);
+  EXPECT_EQ(fileExportRepository.get().getExportError(),
+            ExportError::kInvalidExportPath);
+  EXPECT_EQ(processor.accessStarts, 1);
+  EXPECT_EQ(processor.accessStops, 0);
+
+  processor.setNonRealtime(false);
+  processor.runPendingTasks();
+
+  EXPECT_EQ(processor.accessStarts, 1);
+  EXPECT_EQ(processor.accessStops, 1);
 }

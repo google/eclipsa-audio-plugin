@@ -14,6 +14,8 @@
 
 #include "GainProcessor.h"
 
+#include <algorithm>
+
 #include "GainEditor.h"
 
 //==============================================================================
@@ -117,7 +119,8 @@ GainProcessor::InitializeGainParameters() {
 void GainProcessor::updateAllAudioParameterFloats() {
   ChannelGains copy = channelGains_->get();
   std::vector<float> gains = copy.getGains();
-  for (int i = 0; i < gains_.size(); i++) {
+  const int n = static_cast<int>(std::min(gains_.size(), gains.size()));
+  for (int i = 0; i < n; i++) {
     *gains_[i] = gains[i];
   }
 }

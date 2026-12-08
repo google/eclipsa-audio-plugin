@@ -407,6 +407,9 @@ void RendererProcessor::updateRepositories() {
   juce::ValueTree fileExport =
       persistentState_.getChildWithName(kFileExportKey);
   if (fileExport.isValid()) {
+    if (!juce::PluginHostType().isPremiere()) {
+      fileExport.setProperty(FileExport::kManualExport, false, nullptr);
+    }
     fileExportRepository_.setStateTree(fileExport);
   }
 
@@ -463,11 +466,6 @@ void RendererProcessor::checkManualOfflineStartStop() {
 #endif
 }
 
-void RendererProcessor::valueTreeRedirected(
-    juce::ValueTree& treeWhichHasBeenChanged) {
-  checkManualOfflineStartStop();
-}
-
 void RendererProcessor::valueTreePropertyChanged(
     juce::ValueTree& treeWhosePropertyHasChanged,
     const juce::Identifier& property) {
@@ -481,17 +479,6 @@ void RendererProcessor::valueTreePropertyChanged(
                               "\n";
     LOG_ANALYTICS(instanceId_, mainBusInfo);
   }
-}
-
-void RendererProcessor::valueTreeChildAdded(
-    juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenAdded) {
-  checkManualOfflineStartStop();
-}
-
-void RendererProcessor::valueTreeChildRemoved(
-    juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenRemoved,
-    int indexFromWhichChildWasRemoved) {
-  checkManualOfflineStartStop();
 }
 
 void RendererProcessor::initializeMixPresentations() {

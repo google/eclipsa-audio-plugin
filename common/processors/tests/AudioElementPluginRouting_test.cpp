@@ -213,3 +213,112 @@ TEST(test_routing_processor, test_full_shift) {
     }
   }
 }
+
+namespace {
+struct RoutingTestContext {
+  AudioElementRepository audioElementRepo{juce::ValueTree{"test"}};
+  AudioElementSpatialLayoutRepository spatialLayoutRepo{
+      juce::ValueTree{"audioElementSpatialLayout_test"}};
+  TestAudioElementPluginSyncClient syncClient{&spatialLayoutRepo, 0};
+
+  void configure(Speakers::AudioElementSpeakerLayout layout, int firstChannel) {
+    AudioElement element(juce::Uuid(), "Test", layout, firstChannel);
+    audioElementRepo.add(element);
+
+    AudioElementSpatialLayout val = spatialLayoutRepo.get();
+    val.setAudioElementId(element.getId());
+    val.setFirstChannel(0);
+    val.setLayout(element.getChannelConfig());
+    val.setName("TestAudioElementSpatialLayout");
+    spatialLayoutRepo.update(val);
+
+    syncClient.setAudioElementRepositoryForTesting(audioElementRepo);
+  }
+};
+}  // namespace
+
+TEST(test_routing_processor, test_negative_first_channel_skipped) {
+  RoutingTestContext ctx;
+  ctx.configure(Speakers::kStereo, -1);
+
+  RoutingProcessor routing_processor(&ctx.spatialLayoutRepo, &ctx.syncClient,
+                                     10);
+  routing_processor.setChannelLayoutOfBus(false, 0,
+                                          juce::AudioChannelSet::ambisonic(5));
+  routing_processor.prepareToPlay(48000.0, 8);
+
+  juce::AudioBuffer<float> audio_buffer(10, 8);
+  audio_buffer.clear();
+  for (int j = 0; j < 8; ++j) {
+    audio_buffer.setSample(0, j, 1.0f);
+    audio_buffer.setSample(1, j, 2.0f);
+  }
+
+  juce::MidiBuffer midi_buffer;
+  routing_processor.processBlock(audio_buffer, midi_buffer);
+
+  // Channel 0 maps to destination -1 (skipped); channel 1 maps to 0.
+  for (int j = 0; j < 8; ++j) {
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(0, j), 2.0f);
+    for (int i = 1; i < 10; ++i) {
+      EXPECT_FLOAT_EQ(audio_buffer.getSample(i, j), 0.0f) << "ch=" << i;
+    }
+  }
+}
+
+TEST(test_routing_processor, test_upper_boundary_first_channel_clamped) {
+  RoutingTestContext ctx;
+  // With 4 output channels and a 2-channel element starting at channel 3,
+  // element channel 0 lands on index 3 while channel 1 (dest 4) is skipped.
+  ctx.configure(Speakers::kStereo, 3);
+
+  RoutingProcessor routing_processor(&ctx.spatialLayoutRepo, &ctx.syncClient,
+                                     4);
+  routing_processor.prepareToPlay(48000.0, 8);
+
+  juce::AudioBuffer<float> audio_buffer(4, 8);
+  audio_buffer.clear();
+  for (int j = 0; j < 8; ++j) {
+    audio_buffer.setSample(0, j, 1.0f);
+    audio_buffer.setSample(1, j, 2.0f);
+  }
+
+  juce::MidiBuffer midi_buffer;
+  routing_processor.processBlock(audio_buffer, midi_buffer);
+
+  for (int j = 0; j < 8; ++j) {
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(0, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(1, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(2, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(3, j), 1.0f);
+  }
+}
+
+TEST(test_routing_processor, test_narrow_input_buffer_does_not_read_past_end) {
+  RoutingTestContext ctx;
+  ctx.configure(Speakers::k5Point1, 1);
+
+  RoutingProcessor routing_processor(&ctx.spatialLayoutRepo, &ctx.syncClient,
+                                     6);
+  routing_processor.prepareToPlay(48000.0, 8);
+
+  // Input buffer has only 2 channels while the 5.1 element expects 6.
+  juce::AudioBuffer<float> audio_buffer(2, 8);
+  for (int j = 0; j < 8; ++j) {
+    audio_buffer.setSample(0, j, 1.5f);
+    audio_buffer.setSample(1, j, 2.5f);
+  }
+
+  juce::MidiBuffer midi_buffer;
+  routing_processor.processBlock(audio_buffer, midi_buffer);
+
+  ASSERT_EQ(audio_buffer.getNumChannels(), 6);
+  for (int j = 0; j < 8; ++j) {
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(0, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(1, j), 1.5f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(2, j), 2.5f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(3, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(4, j), 0.0f);
+    EXPECT_FLOAT_EQ(audio_buffer.getSample(5, j), 0.0f);
+  }
+}

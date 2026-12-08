@@ -185,7 +185,8 @@ void FileOutputProcessor::initializeFileExport(FileExport& config) {
   audioElementRepository_.getAll(audioElements);
   iamfWavFileWriters_.reserve(audioElements.size());
   for (int i = 0; i < audioElements.size(); i++) {
-    const juce::String kElemName = audioElements[i]->getName();
+    const juce::String kElemName =
+        juce::File::createLegalFileName(audioElements[i]->getName());
     const juce::String kWavFilePath =
         config.getExportFile() + "_" + kElemName + ".wav";
 
