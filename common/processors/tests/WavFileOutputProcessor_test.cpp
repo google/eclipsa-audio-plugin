@@ -1219,10 +1219,12 @@ TEST_F(WavFileOutputTests,
   processor.runPendingTasks();
 
   EXPECT_EQ(processor.writersCreated, 0);
-  std::ifstream in(kOutPath);
-  std::string content;
-  std::getline(in, content);
-  EXPECT_EQ(content, "keep");
+  {
+    std::ifstream in(kOutPath);
+    std::string content;
+    std::getline(in, content);
+    EXPECT_EQ(content, "keep");
+  }
 
   std::filesystem::remove(kOutPath);
 }
